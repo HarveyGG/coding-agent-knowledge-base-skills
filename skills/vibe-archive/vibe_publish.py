@@ -61,7 +61,7 @@ def git(cwd, *args):
 
 def repo_name(origin):
     match = re.fullmatch(
-        r"(?:https://github\.com/|(?:ssh://)?git@(?:github\.com|github\.uni)[:/])"
+        r"(?:https://github\.com/|(?:ssh://)?git@github\.com[:/])"
         r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?", origin
     )
     if not match:
@@ -221,11 +221,7 @@ def prepare_publication(checkout, files, result):
     source_sha = git(checkout, "rev-parse", "HEAD")
     if not SHA.fullmatch(source_sha):
         raise PublishError("The business branch has no valid commit")
-    owners = {name.split("/")[0].lower() for name in (source, repo)}
-    work_owner = "uni-express-inc"
-    if work_owner in owners and owners != {work_owner}:
-        raise PublishError("Cross-organization publication requires a managed integration")
-    client = str(Path.home() / ".local/bin/gh-uni") if work_owner in owners else "gh"
+    client = "gh"
     source_info = api(client, f"repos/{source}", operation="source verification")
     kb_info = api(client, f"repos/{repo}", operation="knowledge repository verification")
     if (source_info.get("full_name", "").lower() != source.lower()

@@ -5,12 +5,12 @@ description: Regenerate the private Vibe Wiki homepage in knowledge main from it
 
 # Vibe Update Wiki
 
-Announce that you are using `vibe-update-wiki`. Resolve the business repository from its GitHub `origin`. For linked worktrees, read `.vibe-kb/vibe-kb-config.json` in the primary clone. Check that the configured private knowledge repository matches the target in the business default branch's `.github/workflows/vibe-release.yml`.
+Announce that you are using `vibe-update-wiki`. Resolve the business repository from its GitHub `origin`. For linked worktrees, read `.vibe-kb/vibe-kb-config.json` in the primary clone. Verify the knowledge repository against the workflow's `VIBE_KNOWLEDGE_REPO` setting. The bundled template reads it from a business repository Actions variable.
 
-Run a Wiki-only dispatch on the trusted business default branch using the authenticated GitHub CLI account. For Uni-Express-Inc use the configured work-account CLI.
+Run a Wiki-only dispatch on the trusted business default branch using the authenticated GitHub CLI account.
 
 ```sh
-request="wiki-$(uuidgen)"
+request=$(python3 -c 'from uuid import uuid4; print(f"wiki-{uuid4()}")')
 gh workflow run vibe-release.yml --repo <business-owner/repo> --ref <business-default-branch> -f "request_id=$request"
 gh run list --repo <business-owner/repo> --workflow vibe-release.yml --event workflow_dispatch \
   --json databaseId,displayTitle,url --jq ".[] | select(.displayTitle == \"Vibe release $request\")"

@@ -184,7 +184,7 @@ def prepare(args, root, result):
         if not separator or not candidate or name not in selected_names or name in resolutions:
             raise PublishError("Provide unique resolutions as selected module-relative path=candidate file")
         resolutions[name] = Path(candidate)
-    client = str(Path.home() / ".local/bin/gh-uni") if repo.split("/")[0].lower() == "uni-express-inc" else "gh"
+    client = "gh"
     info = api(client, f"repos/{repo}", operation="private knowledge repository verification")
     if (info["full_name"].lower() != repo.lower() or info["private"] is not True
             or info["default_branch"] != "main" or not isinstance(info["id"], int)):

@@ -1,12 +1,25 @@
 # Vibe Knowledge Base Skills
 
-Seven portable [Agent Skills](https://agentskills.io/) for managing project knowledge with AI agents such as Codex, Grok Build, Claude Code, and others. The workflows are expressed in `SKILL.md` files with supporting scripts, so any agent that can read the files and run the required tools can use them. Developers work on drafts in the business checkout's `.vibe-kb/` directory. A separate private GitHub repository holds shared knowledge. Its `main` branch holds published versions, and its root README is the generated Wiki homepage.
+Turn what your AI agent learns during development into shared, versioned project knowledge. Keep drafts in the business checkout, publish reviewed updates to a private GitHub repository, and browse them through a Wiki generated from the same commit.
+
+Use the seven portable [Agent Skills](https://agentskills.io/) with Codex, Grok Build, Claude Code, or any agent that can read `SKILL.md` and run the required tools.
+
+[Install the skills](#install-all-seven-skills) · [Connect your private repository](#connect-a-business-project-to-a-private-knowledge-repository) · [Set up PR automation](#publish-automatically-when-a-business-pr-is-merged)
+
+## How it works
+
+![Workflow from a local draft through a knowledge development branch to published documents and Wiki on main](docs/knowledge-flow.png)
+
+Use `vibe-read` to read published knowledge at a pinned commit. Use `vibe-merge-draft` to bring it into your workspace after reviewing the changes. For an update that needs to go out before a business PR merges, `vibe-publish-main` previews and publishes the selected documents and Wiki index together.
 
 ## Install all seven skills
 
-You need Git, Python 3.10 or newer, and an authenticated [GitHub CLI](https://cli.github.com/). The draft merge helper uses POSIX file locking. Run it on macOS, Linux, or WSL with the workspace available to the agent.
+Use Git and Python 3.10 or newer. For remote operations, sign in to [GitHub CLI](https://cli.github.com/) with an account that has access to your business and private knowledge repositories. Use macOS, Linux, or WSL for the draft merge helper, which relies on POSIX file locking.
 
-Run this once in Bash to link all seven skills from one checkout. The default destinations are `~/.agents/skills` for Codex and Grok Build and `~/.claude/skills` for Claude Code. Edit `skill_roots` for the agents you use. The installer checks for conflicting entries before creating links and can be rerun. Keep the skill directories together because the publish and merge helpers import code from sibling skills. [Codex skill locations](https://developers.openai.com/codex/skills) · [Grok Build skill locations](https://docs.grok.com/build/agents-window/skills) · [Claude Code skill locations](https://code.claude.com/docs/en/skills#choose-where-skills-load)
+Run this once in Bash to link all seven skills from one checkout. The default destinations are `~/.agents/skills` for Codex and Grok Build and `~/.claude/skills` for Claude Code. Edit `skill_roots` for the agents you use. The installer can be rerun. It stops if it finds an existing skill with the same name from a different install. Keep the skill directories together because the publish and merge helpers import code from sibling skills. [Codex skill locations](https://developers.openai.com/codex/skills) · [Grok Build skill locations](https://docs.grok.com/build/agents-window/skills) · [Claude Code skill locations](https://code.claude.com/docs/en/skills#choose-where-skills-load)
+
+<details>
+<summary>Copy the one-time installation script</summary>
 
 ```bash
 set -euo pipefail
@@ -42,6 +55,8 @@ for root in "${skill_roots[@]}"; do
   done
 done
 ```
+
+</details>
 
 Open a fresh session from your business project. Try `$vibe-read` in Codex, select `vibe-read` from the Grok Build skill picker, or run `/vibe-read` in Claude Code. If your agent has no built-in skill loader, point it to the relevant `SKILL.md` in the cloned bundle and ask it to follow that workflow.
 

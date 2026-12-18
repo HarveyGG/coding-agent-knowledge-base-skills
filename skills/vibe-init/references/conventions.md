@@ -19,4 +19,4 @@ To enable the GitHub publishing adapter, add an approved private knowledge repos
 }
 ```
 
-The example names are illustrative. The GitHub CLI uses the user's existing authorization. For Uni-Express-Inc repositories the publisher uses the installed work-account helper. Source and destination authorizations are still verified by GitHub. Keep credentials out of the config. Standard usage uses a private organization knowledge repository separate from business source.
+The example names are illustrative. The GitHub CLI uses the user's existing authorization. Source and destination authorizations are still verified by GitHub. Keep credentials out of the config. Standard usage uses a private organization knowledge repository separate from business source.

@@ -5,7 +5,7 @@ description: Read the latest published Vibe module knowledge from a configured s
 
 # Vibe Read
 
-Resolve the module and document from the user's request. Use `.vibe-kb/vibe-kb-config.json` in the primary business checkout, found with `git worktree list --porcelain` when working in a linked worktree. Read `project`, `knowledge.repository`, and `knowledge.access`. Use the configured GitHub CLI identity, including the work-account helper where the project requires it.
+Resolve the module and document from the user's request. Use `.vibe-kb/vibe-kb-config.json` in the primary business checkout, found with `git worktree list --porcelain` when working in a linked worktree. Read `project`, `knowledge.repository`, and `knowledge.access`. Use the authenticated GitHub CLI account authorized for the knowledge repository.
 
 Resolve knowledge `main` online and pin that SHA for the task. Requests such as “刷新共享知识” start a new snapshot. Read `projects/<project>/modules/<module>/<category>/<filename>` at that exact SHA. If the filename is unclear, list the relevant category with the same pinned `ref` and select only the files needed. For example, list `docs/` to locate a module's architecture or product contract. For deployments or permission decisions, verify current `main` before relying on the document.
 
