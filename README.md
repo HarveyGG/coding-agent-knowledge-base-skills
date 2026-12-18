@@ -1,19 +1,19 @@
 # Vibe Knowledge Base Skills
 
-Seven skills for managing project knowledge in Codex and Cursor. Developers work on drafts in the business checkout's `.vibe-kb/` directory. A separate private GitHub repository holds shared knowledge. Its `main` branch holds published versions, and its root README is the generated Wiki homepage.
+Seven portable [Agent Skills](https://agentskills.io/) for managing project knowledge with AI agents such as Codex, Grok Build, Claude Code, and others. The workflows are expressed in `SKILL.md` files with supporting scripts, so any agent that can read the files and run the required tools can use them. Developers work on drafts in the business checkout's `.vibe-kb/` directory. A separate private GitHub repository holds shared knowledge. Its `main` branch holds published versions, and its root README is the generated Wiki homepage.
 
 ## Install all seven skills
 
 You need Git, Python 3.10 or newer, and an authenticated [GitHub CLI](https://cli.github.com/). The draft merge helper uses POSIX file locking. Run it on macOS, Linux, or WSL with the workspace available to the agent.
 
-Run this once in Bash. Codex and Cursor both discover user skills in `~/.agents/skills`, so they can share one checkout. The command checks all seven destinations before creating links and can be rerun. If a skill name is already in use by another install, back up that entry before retrying. Keep the skill directories together because the publish and merge helpers import code from their sibling skills. [Codex skill locations](https://developers.openai.com/codex/skills) · [Cursor skill locations](https://cursor.com/docs/context/skills)
+Run this once in Bash to link all seven skills from one checkout. The default destinations are `~/.agents/skills` for Codex and Grok Build and `~/.claude/skills` for Claude Code. Edit `skill_roots` for the agents you use. The installer checks for conflicting entries before creating links and can be rerun. Keep the skill directories together because the publish and merge helpers import code from sibling skills. [Codex skill locations](https://developers.openai.com/codex/skills) · [Grok Build skill locations](https://docs.grok.com/build/agents-window/skills) · [Claude Code skill locations](https://code.claude.com/docs/en/skills#choose-where-skills-load)
 
 ```bash
 set -euo pipefail
 bundle="$HOME/src/coding-agent-knowledge-base-skills"
 bundle_url=https://github.com/HarveyGG/coding-agent-knowledge-base-skills.git
-skill_root="$HOME/.agents/skills"
-mkdir -p "$(dirname "$bundle")" "$skill_root"
+skill_roots=("$HOME/.agents/skills" "$HOME/.claude/skills")
+mkdir -p "$(dirname "$bundle")" "${skill_roots[@]}"
 if [ ! -e "$bundle" ]; then
   git clone "$bundle_url" "$bundle"
 elif [ "$(git -C "$bundle" remote get-url origin)" != "$bundle_url" ]; then
@@ -23,23 +23,29 @@ fi
 
 skills=(vibe-init vibe-module vibe-read vibe-merge-draft vibe-archive vibe-publish-main vibe-update-wiki)
 for name in "${skills[@]}"; do
-  target="$skill_root/$name"
   test -f "$bundle/skills/$name/SKILL.md"
-  if [ -e "$target" ] || [ -L "$target" ]; then
-    if [ ! -L "$target" ] || [ "$(readlink "$target")" != "$bundle/skills/$name" ]; then
-      printf 'Skill destination already exists: %s\n' "$target" >&2
-      exit 1
+  for root in "${skill_roots[@]}"; do
+    target="$root/$name"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      if [ ! -L "$target" ] || [ "$(readlink "$target")" != "$bundle/skills/$name" ]; then
+        printf 'Skill destination already exists: %s\n' "$target" >&2
+        exit 1
+      fi
     fi
-  fi
+  done
 done
-for name in "${skills[@]}"; do
-  if [ ! -L "$skill_root/$name" ]; then
-    ln -s "$bundle/skills/$name" "$skill_root/$name"
-  fi
+for root in "${skill_roots[@]}"; do
+  for name in "${skills[@]}"; do
+    if [ ! -L "$root/$name" ]; then
+      ln -s "$bundle/skills/$name" "$root/$name"
+    fi
+  done
 done
 ```
 
-Open a fresh agent session from the business project and check that the skills are available. In Codex, try `$vibe-read`. In Cursor, search for `vibe-read` in the Agent skill picker. For updates, run `git -C "$HOME/src/coding-agent-knowledge-base-skills" pull --ff-only` and reopen the session to pick up the changes. Remote agents need the skills and private repository access in their own runtime.
+Open a fresh session from your business project. Try `$vibe-read` in Codex, select `vibe-read` from the Grok Build skill picker, or run `/vibe-read` in Claude Code. If your agent has no built-in skill loader, point it to the relevant `SKILL.md` in the cloned bundle and ask it to follow that workflow.
+
+To update the bundle, run `git -C "$HOME/src/coding-agent-knowledge-base-skills" pull --ff-only` and start a fresh session. Remote agents need the bundle, the required tools, and authorized access to the private repository in their own runtime.
 
 | Skill | When to use it |
 | --- | --- |
