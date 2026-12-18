@@ -147,3 +147,7 @@ gh workflow run vibe-release.yml --repo "$business_repo" --ref main -f "request_
 gh run list --repo "$business_repo" --workflow vibe-release.yml --event workflow_dispatch \
   --json displayTitle,conclusion,url --jq ".[] | select(.displayTitle == \"Vibe release $request_id\")"
 ```
+
+## License
+
+This project is available under the [MIT License](LICENSE).
