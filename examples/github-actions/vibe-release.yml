@@ -1,0 +1,56 @@
+name: Vibe knowledge release
+run-name: >-
+  Vibe release ${{ github.event_name == 'workflow_dispatch' && inputs.request_id || format('PR #{0}', github.event.number) }}
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Identifier for the manual Wiki refresh
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+          && github.event.pull_request.head.repo.id == github.event.repository.id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VIBE_KNOWLEDGE_REPO: ${{ vars.VIBE_KNOWLEDGE_REPO }}
+      VIBE_PROJECT: ${{ vars.VIBE_PROJECT }}
+      VIBE_BUSINESS_BASE: main
+    steps:
+      - name: Load trusted workflow revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Publish knowledge and refresh private Wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VIBE_KNOWLEDGE_SSH_KEY: ${{ secrets.VIBE_KNOWLEDGE_SSH_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -z "$VIBE_KNOWLEDGE_SSH_KEY" ]; then
+            echo '::error::VIBE_KNOWLEDGE_SSH_KEY is missing. Knowledge and Wiki were not changed.'
+            exit 1
+          fi
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"' EXIT
+          umask 077
+          printf '%s\n' "$VIBE_KNOWLEDGE_SSH_KEY" > "$key_dir/key"
+          unset VIBE_KNOWLEDGE_SSH_KEY
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$key_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key_dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$key_dir/known_hosts"
+          python3 -B scripts/vibe_release.py
