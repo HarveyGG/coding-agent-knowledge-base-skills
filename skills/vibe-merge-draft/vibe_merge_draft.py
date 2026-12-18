@@ -53,13 +53,29 @@ def read_draft(path):
 
 
 def diff(before, after, left, right):
-    return "".join(unified_diff((before or b"").decode().splitlines(keepends=True),
-                                (after or b"").decode().splitlines(keepends=True),
-                                fromfile=left, tofile=right))
+    lines = unified_diff((before or b"").decode().splitlines(keepends=True),
+                         (after or b"").decode().splitlines(keepends=True),
+                         fromfile=left, tofile=right)
+    return "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+                   for line in lines)
 
 
 def digest(data):
     return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def report_change(row, before, after, remote):
+    patch = diff(before, after, "local before", "local after")
+    lines = patch.splitlines()[2:]
+    return {
+        "local_path": row["local_path"],
+        "action": "added" if before is None else "deleted" if after is None else "modified",
+        "lines_added": sum(line.startswith("+") for line in lines),
+        "lines_removed": sum(line.startswith("-") for line in lines),
+        "diff": patch,
+        "previous_local_edits": row["local_changes"],
+        "local_diff_from_published_main": diff(remote, after, "published main", "local after"),
+    }
 
 
 def remote_tree(client, repo, revision):
@@ -126,6 +142,19 @@ def write_atomic(path, data, mode):
 
 
 def replace_draft(path, original, merged, backup):
+    if merged is None:
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(path, backup)
+        try:
+            if read_draft(backup) != original or path.exists() or path.is_symlink():
+                raise PublishError(f"Draft changed while applying: {path}")
+        except (OSError, ValueError):
+            try:
+                os.link(backup, path)
+            except FileExistsError:
+                pass  # Preserve the newer editor save and the backup.
+            raise
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = stat.S_IMODE(path.stat().st_mode) if original is not None else 0o600
     with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
@@ -178,6 +207,9 @@ def prepare(args, root, result):
     selected = list(selections(args.module, args.file))
     resolutions = {}
     selected_names = {name for name, _ in selected}
+    removals = {f"{args.module}/{name}" for name in args.delete_removed}
+    if not removals <= selected_names:
+        raise PublishError("Select each requested removal with --file")
     for resolution in args.resolve:
         name, separator, candidate = resolution.partition("=")
         name = f"{args.module}/{name}"
@@ -217,6 +249,12 @@ def prepare(args, root, result):
         base = None if first_import else remote_text(client, repo, trees[base_sha].get(remote_name))
         remote = remote_text(client, repo, trees[latest].get(remote_name))
         merged, conflict = merge_versions(local, base, remote)
+        remote_deleted = base is not None and remote is None
+        delete_local = local_name in removals
+        if delete_local and (not remote_deleted or local is None):
+            raise PublishError(f"Local removal requires a verified remote deletion and an existing draft: {local_name}")
+        if delete_local or (recorded and local is None and remote is None):
+            conflict = None
         resolved = local_name in resolutions
         if resolved:
             if not conflict or remote is None:
@@ -229,6 +267,8 @@ def prepare(args, root, result):
         blocked = bool(conflict) and not resolved
         if blocked:
             status = "conflict"
+        elif delete_local:
+            status = "delete"
         elif resolved:
             status = "resolved"
         elif first_import:
@@ -240,15 +280,23 @@ def prepare(args, root, result):
             "local_sha256": digest(local), "base_sha256": digest(base), "remote_sha256": digest(remote),
             "result_sha256": digest(merged),
             "status": status,
+            "remote_deleted": remote_deleted,
             "local_changes": diff(base, local, "base", "local draft"),
             "remote_changes": diff(base, remote, "base", "published main"),
             "proposed_changes": "" if blocked else diff(local, merged, "local draft", "merged draft"),
             "conflict": conflict,
         })
-        writes.append((local_name, local, merged, key))
+        writes.append((local_name, local, merged, key, remote))
     preview = {
         "workspace": str(root), "checkout": str(args.checkout), "repository": repo,
         "repository_id": info["id"], "main_sha": latest, "module": args.module, "changes": changes,
+        "remote_deletions": [
+            {"local_path": row["local_path"], "remote_path": row["remote_path"],
+             "message": ("远端已删除，本地没有该文件" if row["local_sha256"] is None
+                         else "远端已删除，等待确认移除本地原稿" if row["status"] == "delete"
+                         else "远端已删除，本地原稿已保留")}
+            for row in changes if row["remote_deleted"]
+        ],
     }
     token = digest(json.dumps(preview, ensure_ascii=False, sort_keys=True).encode())
     result.update(preview)
@@ -264,22 +312,30 @@ def prepare(args, root, result):
         raise PublishError("Preview changed. Review the new comparison and obtain fresh approval")
     if head(client, repo, "main") != latest:
         raise PublishError("Published main moved. Generate a fresh preview")
-    for local_name, local, _, _ in writes:
+    for local_name, local, *_ in writes:
         if read_draft(regular_path(root, local_name)) != local:
             raise PublishError("A local draft changed. Generate a fresh preview")
 
     result["status"] = "applying"
     backups = Path(mkdtemp(prefix="originals-", dir=state_path.parent)) if any(
-        local != merged for _, local, merged, _ in writes
+        local != merged for _, local, merged, _, _ in writes
     ) else None
-    result.update(backup_directory=str(backups) if backups else None, applied_paths=[])
-    for local_name, local, merged, key in writes:
+    result.update(backup_directory=str(backups) if backups else None, applied_paths=[], applied_diff=[])
+    for row, (local_name, local, merged, key, remote) in zip(changes, writes, strict=True):
         path = regular_path(root, local_name)
         if merged != local:
             if read_draft(path) != local:
                 raise PublishError(f"Draft changed while applying: {local_name}")
             replace_draft(path, local, merged, backups / local_name)
             result["applied_paths"].append(local_name)
+            after = read_draft(regular_path(root, local_name))
+            if after != merged:
+                raise PublishError(f"A concurrent edit prevented verification of the applied diff: {local_name}")
+            result["applied_diff"].append(report_change(row, local, after, remote))
+            if row["status"] == "delete":
+                for deletion in result["remote_deletions"]:
+                    if deletion["local_path"] == local_name:
+                        deletion["message"] = "远端已删除，本地原稿已按确认移至备份"
         if state.get(key) != latest:
             state[key] = latest
             write_atomic(state_path, (json.dumps(state, sort_keys=True, indent=2) + "\n").encode(), 0o600)
@@ -294,6 +350,8 @@ def main():
     parser.add_argument("--base", help="Known published commit for files without a recorded base")
     parser.add_argument("--resolve", default=[], action="append", metavar="PATH=FILE",
                         help="Explicit candidate file for a conflict, using its module-relative path")
+    parser.add_argument("--delete-removed", default=[], action="append", metavar="PATH",
+                        help="Preview moving a verified remotely deleted draft into local backup")
     parser.add_argument("--approve", help="Token from an explicitly approved clean preview")
     args = parser.parse_args()
     result = {"status": "failed"}

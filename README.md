@@ -67,7 +67,7 @@ To update the bundle, run `git -C "$HOME/src/coding-agent-knowledge-base-skills"
 | [`vibe-init`](skills/vibe-init/SKILL.md) | Create or validate the local knowledge workspace. |
 | [`vibe-module`](skills/vibe-module/SKILL.md) | Register a module and locate its documents and ticket drafts. |
 | [`vibe-read`](skills/vibe-read/SKILL.md) | Read published knowledge at a verified commit. |
-| [`vibe-merge-draft`](skills/vibe-merge-draft/SKILL.md) | Import selected documents or preview a three-way update to existing drafts. |
+| [`vibe-merge-draft`](skills/vibe-merge-draft/SKILL.md) | Import selected documents or merge into existing drafts with per-file diffs and remote deletion protection. |
 | [`vibe-archive`](skills/vibe-archive/SKILL.md) | Save findings locally and submit the selected files to the mapped knowledge development branch. |
 | [`vibe-publish-main`](skills/vibe-publish-main/SKILL.md) | Preview and approve direct publication to knowledge `main`, including an updated Wiki index. |
 | [`vibe-update-wiki`](skills/vibe-update-wiki/SKILL.md) | Refresh the Wiki homepage from published documents. An unchanged index reuses the current commit. |
@@ -97,6 +97,12 @@ To update the bundle, run `git -C "$HOME/src/coding-agent-knowledge-base-skills"
 4. Run `gh auth status --hostname github.com` to check your local GitHub identity. Use `vibe-module` to register a module, then `vibe-merge-draft` to import selected documents. Approving a first import records the source commit for later three-way merges. Existing drafts with an unknown base require their actual starting commit.
 
 The config stores repository identifiers and access settings. Store authentication material in the GitHub CLI credential store or the automation secret store. Archive from a named business development branch with a commit and an `origin` pointing to the business repository. Use `vibe-read` for published reference material and keep working edits in local `.vibe-kb/` drafts.
+
+## Review draft merges and remote deletions
+
+Use [`vibe-merge-draft`](skills/vibe-merge-draft/SKILL.md) to bring selected published documents into your local workspace. Review the proposed changes before approving. After application, the skill reports each file that was added, modified, or removed, with the actual before-and-after diff. It also identifies local edits that were retained and drafts that stayed unchanged.
+
+A verified remote deletion gets its own notice with the affected path. The existing local draft stays in place by default. The agent may offer a choice to keep or remove it, depending on the host. Choosing removal opens a separate preview. Only explicit approval moves the local original into a private backup. To update other documents while keeping a blocked draft, start a new preview without that path.
 
 ## Publish automatically when a business PR is merged
 
