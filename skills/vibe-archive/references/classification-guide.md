@@ -13,3 +13,5 @@ Use the [Vibe knowledge layout](../../vibe-module/references/knowledge-layout.md
 | Reusable lessons or durable helper scripts | .lessons/ or .scripts/ |
 
 Rewrite affected canonical sections in present-state language. Preserve confirmed unrelated facts. Leave unapproved drafts, unresolved decisions, raw data, large logs and secrets out of shared publication. Local project files may exceed publication eligibility; summarize safely and keep such originals local.
+
+The publisher rejects ADRs under .docs based on ADR directory names, ADR names or titles, and the numbered ADR filename format (for example 0001-event-sourcing.md). Publish project ADRs from .spec/<project>/adr/ or .spec/<project>/archived/adr/.
