@@ -2,6 +2,10 @@
 
 Keep project drafts in the business checkout, publish reviewed knowledge to a private GitHub repository, and update its Wiki index when a business PR merges.
 
+![Vibe workflow from project drafts through the development branch to published knowledge and Wiki](docs/vibe-knowledge-lifecycle.svg)
+
+Project ADRs stay under `.spec/`. After a verified merge, the publisher updates the canonical knowledge and Wiki in one commit.
+
 ## Install
 
 Requirements are Git, Python 3.10+, Bash, and an authenticated GitHub CLI. Use a macOS, Linux, or WSL shell. Run this in Bash:
