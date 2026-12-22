@@ -7,8 +7,10 @@ description: Summarize current findings into local .vibe-kb documents, then publ
 
 Announce that you are using `vibe-archive` to save current findings. Read [classification guide](references/classification-guide.md).
 
+Use this workflow for day-to-day archives to the mapped development branch. After a verified business PR merge follow [archive-after-merge](../archive-after-merge/SKILL.md) and its knowledge-main mode.
+
 1. Resolve the actual development checkout. Run `vibe-init` and `vibe-module` as needed, preserving the active checkout for branch identity. Keep persistent files in the primary clone. Confirm an ambiguous module or ticket before writing.
-2. Review the current conversation, actual test results and existing target documents. Summarize new findings, decisions and verification evidence. Separate confirmed facts from unresolved items. Merge only the useful increment into the corresponding files under `.vibe-kb/<module>/`. Preserve valid prior material. Record which files changed in this invocation.
+2. Review the current conversation, actual test results and existing target documents. Summarize new findings, decisions and verification evidence. Separate confirmed facts from unresolved items. Read the applicable canonical pages and their published baseline via vibe-module/vibe-read. Fold confirmed product, terminology and architecture knowledge into the corresponding canonical pages as coherent current-state text, including affected examples and constraints. Preserve unrelated valid material. Keep proposed behavior and project evidence under the project .spec. Record which files changed in this invocation.
 3. Review the changed files for shareability and source-branch provenance. Select only this invocation's authorized files, omitting credentials, raw sensitive logs and unrelated edits. When a target file also contains unrelated or unapproved existing material, resolve that boundary before uploading the whole file. A retry uses the same reviewed files and source branch. If any of those files changed since the failed attempt, re-review before retrying.
 4. After local writes succeed, run the installed publisher with one `--file` per selected file. Paths are relative to `.vibe-kb`, and `--checkout` is the active development checkout.
 

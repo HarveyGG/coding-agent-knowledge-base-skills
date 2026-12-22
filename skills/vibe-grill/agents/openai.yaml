@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vibe Grill"
+  short_description: "Stress-test plans against Vibe knowledge"
+  default_prompt: "Use $vibe-grill to stress-test this plan and capture the settled decisions."

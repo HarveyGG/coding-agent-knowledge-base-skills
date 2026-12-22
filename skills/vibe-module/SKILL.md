@@ -1,15 +1,13 @@
 ---
 name: vibe-module
-description: Resolve the active business module, its primary .vibe-kb workspace and ordinary ticket directory.
+description: Resolve Vibe bounded contexts, canonical knowledge and project directories in the primary .vibe-kb workspace.
 ---
 
 # Vibe Module
 
-Announce that you are using `vibe-module` to identify the target module.
+Announce use of vibe-module. Read [knowledge layout](references/knowledge-layout.md) for module ownership, canonical files, project placement and decision-time reads.
 
-1. Call `vibe-init` in the active checkout to resolve the primary clone and validate `.vibe-kb/vibe-kb-config.json` and repository-local exclude before any module creation. Preserve the actual checkout path and full branch name for later archiving.
-2. Read `skills.domain` from that registry. Resolve in order from explicit module, current file path, active branch, then ticket context. If ambiguous, present candidates and wait. Ask before creating an unregistered module unless the current request explicitly creates it.
-3. Register confirmed new modules under `skills.domain`, preserving existing mappings and other fields. A cloud-backed module can use `kb:<project>/<module>`. Keep existing `skill:` mappings as compatibility references. Create ordinary `.docs/`, `.scripts/`, `.lessons/`, and `.spec/` under `<primary>/.vibe-kb/<module>/`. You can create a requested ticket directory under `.spec/<ticket>/`. Reuse an existing matching ticket directory.
-4. Report module, workspace, ticket path when applicable, and active source branch. Use the new project paths in downstream work. A legacy helper that still assumes `.vibe` or global specs requires separate migration before it can operate on this workspace.
-
-Use published knowledge for shared policies and local files for the current ticket. Mark an explicit remote development preview separately. Module creation does not upload files.
+1. Use vibe-init to resolve the primary clone, registry and exclusions. Preserve the active checkout and full source branch. For read-only routing inspect the existing config without bootstrapping or writing; report missing setup.
+2. Resolve skills.domain in order from explicit module, ownership of the current file or behavior, active branch and ticket. List only plausible candidates if unresolved. Confirm creation of a new business context unless already authorized. On write-enabled setup register system-wide and eligible infra as specified in the layout.
+3. Preserve existing mappings, use kb:<project>/<module> for cloud-backed modules and retain compatibility mappings until migrated. Initialize ordinary .docs, .spec, .scripts and .lessons directories and missing canonical files for each module initialized or being written. Never overwrite an existing document during initialization.
+4. Reuse the existing project directory for the ticket or confirmed project, or create the canonical path when requested. Record module, primary workspace, project path, source checkout and branch. Related contexts keep ownership of their own canonical pages.

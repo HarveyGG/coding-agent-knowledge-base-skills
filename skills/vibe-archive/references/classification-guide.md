@@ -1,10 +1,15 @@
 # Classify archive findings
 
-| Content | Location under `.vibe-kb/<module>/` |
-|---|---|
-| Durable product or architecture decisions, API conventions and practices | `.docs/<document>.md` |
-| Plans, investigation findings, conclusions and verification for one ticket | `.spec/<ticket>/<document>.md` |
-| Reusable lessons and postmortems | `.lessons/<lesson>.md` |
-| Explicitly selected, approved reusable scripts | `.scripts/<script>` |
+Use the [Vibe knowledge layout](../../vibe-module/references/knowledge-layout.md). Resolve owning context and project, compare existing canonical pages and pinned published knowledge, and record material discrepancies before writing.
 
-Prefer updating the applicable existing document. Keep raw test data, large logs, credentials and unapproved material in their authorized local or organization storage. Summarize what can be shared and record only safe links. Resolve module and ticket identity before writing.
+| Content | Path within the owning module |
+|---|---|
+| Confirmed product boundaries, promises and rules | .docs/PRODUCT_CONTRACT.md |
+| Confirmed business language | .docs/GLOSSARY.md |
+| Confirmed architecture, model, constraints and invariants | .docs/ARCHITECTURE.md |
+| Deployed environment topology and safe configuration | infra module .docs/<environment>_deployment.md |
+| PRD, prototype, design drafts, ADRs, evidence, verification/benchmark scripts and outputs | .spec/<project>/ |
+| Project material already incorporated after merge | .spec/<project>/archived/ |
+| Reusable lessons or durable helper scripts | .lessons/ or .scripts/ |
+
+Rewrite affected canonical sections in present-state language. Preserve confirmed unrelated facts. Leave unapproved drafts, unresolved decisions, raw data, large logs and secrets out of shared publication. Local project files may exceed publication eligibility; summarize safely and keep such originals local.

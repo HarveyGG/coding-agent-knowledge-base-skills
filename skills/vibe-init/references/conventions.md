@@ -20,3 +20,5 @@ To enable the GitHub publishing adapter, add an approved private knowledge repos
 ```
 
 The example names are illustrative. The GitHub CLI uses the user's existing authorization. Source and destination authorizations are still verified by GitHub. Keep credentials out of the config. Standard usage uses a private organization knowledge repository separate from business source.
+
+Apply the canonical [Vibe knowledge layout](../../vibe-module/references/knowledge-layout.md) when resolving module ownership, reading decision inputs or preparing a project directory.
