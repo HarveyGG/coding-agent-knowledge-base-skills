@@ -17,4 +17,6 @@ python3 -B <this-skill-directory>/vibe_publish_main.py --checkout <business-chec
 4. After approval, repeat the exact command with `--approve <approval_token from this preview>`. The token binds the selected document bytes, the generated README, target, identity, source and main baseline. Changes to this approved set require a fresh preview and approval. GitHub commits changed files together.
 5. Report the verified SHA and fixed links. If the result is unchanged, report that main already contains the selected contents and up-to-date index. On failure, show the reason. For an unverified result, check main and the commit receipt before retrying.
 
-Use the verified personal or organization GitHub CLI identity. The installed sibling `vibe-archive` supplies the shared path validation and GitHub adapter.
+Use the GitHub CLI identity authorized for the business and knowledge repositories. The installed sibling `vibe-archive` supplies the shared path validation and GitHub adapter.
+
+Verified business merge reconciliation uses the separate [merge archive workflow](../archive-after-merge/SKILL.md). The publisher verifies merged PR provenance and binds that preview to the current knowledge main and mapped development revision. Ordinary direct publication still requires explicit preview approval.

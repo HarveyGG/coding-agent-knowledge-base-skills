@@ -1,0 +1,15 @@
+# Vibe knowledge layout
+
+Resolve the primary checkout and registry with vibe-init. All module paths below are relative to its .vibe-kb. Never create a second workspace in a linked worktree.
+
+- A business module owns a bounded context: coherent terminology, business invariants, behavior and data responsibility. Projects, tickets, screens, technical layers and migrations belong to their context and do not create modules on their own. For cross-context work choose the project owner and link affected contexts.
+- Every repository registers system-wide for product-wide scope, shared vocabulary, cross-context relationships and system architecture. Register infra when a launched product has distinct deployment environments. Keep deployment topology with infra and link it from the owning context when needed.
+- Each module, including system-wide and infra, has exactly one canonical .docs/PRODUCT_CONTRACT.md (business boundaries, user-facing promises and rules), GLOSSARY.md (context vocabulary) and ARCHITECTURE.md (architecture, stack, modeling, key data structures, constraints and invariants). Preserve existing substantive pages while reconciling duplicates; link useful supplemental detail from the relevant canonical page. Seed missing canonical files on module initialization or a write to that module, using headings for their required subjects and marking unknown facts explicitly. A read-only lookup creates nothing.
+- infra/.docs/<environment>_deployment.md (e.g. dev_deployment.md) records verified addresses, environment variable names and non-sensitive settings, component relationships, network and deployment behavior. Use safe references for secrets. Create only for evidenced environments.
+- Put PRDs, prototypes, design drafts, ADRs, experiment plans, benchmark tools/results and verification scripts under the owning module's .spec/<ticket>-<short-slug>/ or .spec/<short-slug>/ without a ticket. Reuse an existing project directory. Maintained product code and regression tests stay with their source. Keep raw or sensitive outputs local.
+
+## Read before deciding
+
+1. Resolve the owning context and any directly affected contexts. Use vibe-read to pin published knowledge main and read the exact canonical pages. Use local durable files when there is no configured remote or for a deliberately scoped local draft. Label local or unpublished evidence and state what shared knowledge could not be verified. Keep current project drafts separate from shared knowledge.
+2. Product behavior, scope and acceptance use PRODUCT_CONTRACT.md and GLOSSARY.md. Architecture and changes to implementation use those plus ARCHITECTURE.md. Cross-context decisions also use relevant system-wide and neighboring pages; rollout uses the relevant infra environment page.
+3. Carry the document paths, pinned SHA or local provenance, applicable rules and material conflicts into the project record and handoff. Compare with code or live evidence as appropriate. Resolve conflicts that change the decision; ask the user only when the conflict requires a material product choice. Missing documentation is a known gap, never proof of an assumption.

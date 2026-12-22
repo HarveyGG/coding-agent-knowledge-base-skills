@@ -94,7 +94,7 @@ def api(client, path, payload=None, operation="request", *, method=None):
     return data
 
 
-def read_files(root, project, files):
+def read_files(root, project, files, *, project_scripts=False):
     if not 1 <= len(files) <= 30:
         raise PublishError("Select 1 to 30 explicitly named artifacts")
     if not PART.fullmatch(project):
@@ -110,6 +110,7 @@ def read_files(root, project, files):
             raise PublishError("A .spec artifact must belong to a ticket or project")
         if path.suffix not in {".md", ".py", ".sh", ".js", ".ts", ".sql"} or (
             path.parts[1] != ".scripts" and path.suffix != ".md"
+            and not (project_scripts and path.parts[1] == ".spec")
         ):
             raise PublishError("Select Markdown or an allowed reusable script")
         cursor = root
@@ -194,7 +195,7 @@ def matches(client, repo, revision, additions):
     return True
 
 
-def prepare_publication(checkout, files, result):
+def prepare_publication(checkout, files, result, *, merged_pr=None):
     primary = Path(git(checkout, "worktree", "list", "--porcelain", "-z")
                    .split("\0", 1)[0].removeprefix("worktree "))
     root = primary / ".vibe-kb"
@@ -202,7 +203,7 @@ def prepare_publication(checkout, files, result):
     if root.is_symlink() or config_path.is_symlink():
         raise PublishError("Unsafe Vibe knowledge config path")
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    additions = read_files(root, config["project"], files)
+    additions = read_files(root, config["project"], files, project_scripts=merged_pr is not None)
     result["local_files"] = [str(root / path) for path in sorted(set(files))]
     knowledge = config.get("knowledge") or {}
     repo = knowledge.get("repository", "")
@@ -217,7 +218,7 @@ def prepare_publication(checkout, files, result):
         raise PublishError("Active checkout origin differs from the primary workspace")
     if source.lower() == repo.lower():
         raise PublishError("The knowledge repository must be separate from the business source")
-    branch = git(checkout, "symbolic-ref", "--short", "HEAD")
+    branch = git(checkout, "symbolic-ref", "--short", "HEAD") if merged_pr is None else None
     source_sha = git(checkout, "rev-parse", "HEAD")
     if not SHA.fullmatch(source_sha):
         raise PublishError("The business branch has no valid commit")
@@ -228,18 +229,26 @@ def prepare_publication(checkout, files, result):
             or kb_info.get("full_name", "").lower() != repo.lower()
             or kb_info.get("private") is not True):
         raise PublishError("Source identity or private knowledge repository could not be verified")
-    if branch == source_info["default_branch"]:
+    if merged_pr is None and branch == source_info["default_branch"]:
         raise PublishError("Select a business development branch before publishing")
     if not isinstance(source_info.get("id"), int):
         raise PublishError("GitHub source repository ID is missing")
+    if merged_pr is not None:
+        pr = api(client, f"repos/{source}/pulls/{merged_pr}", operation="merged PR verification")
+        if (pr.get("merged") is not True or pr.get("number") != merged_pr
+                or pr.get("merge_commit_sha") != source_sha
+                or pr["base"]["repo"]["id"] != source_info["id"]
+                or pr["base"]["ref"] != source_info["default_branch"]):
+            raise PublishError("Use a checkout at the exact verified default-branch PR merge SHA")
+        branch = pr["head"]["ref"]
+        if (pr["head"].get("repo") or {}).get("id") != source_info["id"]:
+            raise PublishError("Merged knowledge archive requires a same-repository PR")
+        result["merged_pr"] = merged_pr
+        result["business_head_sha"] = pr["head"]["sha"]
     return Publication(client, repo, knowledge, kb_info, source, source_info, branch, source_sha, additions)
 
 
-def publish(checkout, files, result):
-    context = prepare_publication(checkout, files, result)
-    client, repo, source = context.client, context.repo, context.source
-    branch, source_sha, additions = context.branch, context.source_sha, context.additions
-    source_info = context.source_info
+def merged_rounds(client, source, branch, source_info):
     # The most recent merged PR is the boundary between uses of the same branch.
     # Paginate closed PRs by the source owner and branch to find the merge epoch.
     owner = source.split("/")[0]
@@ -256,12 +265,26 @@ def publish(checkout, files, result):
         page += 1
         if page > 10:
             raise PublishError("Cannot establish development round within the lookup limit")
-    last = max(merged, key=lambda pr: (pr["merged_at"], pr["number"]), default=None)
+    return sorted(merged, key=lambda pr: (pr["merged_at"], pr["number"]))
+
+
+def mapped_branch(source_id, branch, previous_pr):
+    slug = re.sub(r"[^a-z0-9-]+", "-", branch.lower()).strip("-")[:42] or "branch"
+    digest = hashlib.sha256(branch.encode()).hexdigest()[:16]
+    return f"vibe/{source_id}/{slug}-{digest}/{previous_pr}"
+
+
+def publish(checkout, files, result):
+    context = prepare_publication(checkout, files, result)
+    client, repo, source = context.client, context.repo, context.source
+    branch, source_sha, additions = context.branch, context.source_sha, context.additions
+    source_info = context.source_info
+    rounds = merged_rounds(client, source, branch, source_info)
+    last = rounds[-1] if rounds else None
     if last and last["head"].get("sha") == source_sha:
         raise PublishError("This development round has already merged. Start a new branch or use the authorized correction flow.")
     slug = re.sub(r"[^a-z0-9-]+", "-", branch.lower()).strip("-")[:42] or "branch"
-    digest = hashlib.sha256(branch.encode()).hexdigest()[:16]
-    target = f"vibe/{source_info['id']}/{slug}-{digest}/{last['number'] if last else 0}"
+    target = mapped_branch(source_info["id"], branch, last["number"] if last else 0)
     result["branch"] = target
     base = context.knowledge.get("publish_branch", "main")
     if not isinstance(base, str) or base.startswith("vibe/") or not re.fullmatch(r"[A-Za-z0-9_./-]+", base):
