@@ -10,6 +10,9 @@ Project ADRs stay under `.spec/`. After a verified merge, the publisher updates 
 
 Requirements are Git, Python 3.10+, Bash, and an authenticated GitHub CLI. Use a macOS, Linux, or WSL shell. Run this in Bash:
 
+<details>
+<summary>Show the installation script</summary>
+
 ```bash
 set -euo pipefail
 bundle="$HOME/src/coding-agent-knowledge-base-skills"
@@ -41,6 +44,8 @@ for file in "$bundle"/skills/*/SKILL.md; do
   ln -s "$dir" "$target"
 done
 ```
+
+</details>
 
 Open a new agent session in your business checkout. Ask it to use `vibe-init` and `vibe-module`, or point it directly at their `SKILL.md` files. Keep the bundle together because the publishers import sibling modules.
 
