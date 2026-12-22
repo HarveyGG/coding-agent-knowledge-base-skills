@@ -15,6 +15,12 @@ from urllib.parse import quote
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
 PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+ADR_DIRECTORY = {"adr", "adrs", "architecture-decision-records", "architectural-decision-records"}
+ADR_NAME = re.compile(
+    r"^(?:adr|architectur(?:e|al)[._ -]+decision[._ -]+records?)(?:[. _:-]|$)",
+    re.IGNORECASE,
+)
+ADR_NUMBERED = re.compile(r"^[0-9]{4,}-[a-z0-9][a-z0-9-]*$", re.IGNORECASE)
 TYPES = {".docs": "docs", ".lessons": "lessons", ".spec": "spec", ".scripts": "scripts"}
 SECRET = re.compile(
     rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{24,}|"
@@ -94,6 +100,17 @@ def api(client, path, payload=None, operation="request", *, method=None):
     return data
 
 
+def is_adr(path, text):
+    heading = next((line[2:].strip() for line in text.splitlines()
+                    if line.startswith("# ")), "")
+    return (
+        any(part.lower() in ADR_DIRECTORY for part in path.parts[2:-1])
+        or bool(ADR_NAME.match(path.stem))
+        or bool(ADR_NUMBERED.fullmatch(path.stem))
+        or bool(ADR_NAME.match(heading))
+    )
+
+
 def read_files(root, project, files, *, merged_archive=False):
     # A merge reconciles a round that may contain several daily archive batches.
     limit = 300 if merged_archive else 30
@@ -128,7 +145,12 @@ def read_files(root, project, files, *, merged_archive=False):
             content = stream.read(256 * 1024 + 1)
         if len(content) > 256 * 1024 or b"\0" in content or SECRET.search(content):
             raise PublishError("Artifact rejected: size, binary data, or suspected secret")
-        content.decode("utf-8")
+        text = content.decode("utf-8")
+        if path.parts[1] == ".docs" and is_adr(path, text):
+            raise PublishError(
+                f"ADR files cannot be published under .docs: {name}. "
+                "Use .spec/<project>/adr/ or .spec/<project>/archived/adr/."
+            )
         remote = "/".join(("projects", project, "modules", path.parts[0],
                            TYPES[path.parts[1]], *path.parts[2:]))
         additions.append({"path": remote, "contents": base64.b64encode(content).decode()})
