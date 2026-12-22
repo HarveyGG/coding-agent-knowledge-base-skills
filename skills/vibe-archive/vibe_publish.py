@@ -94,9 +94,11 @@ def api(client, path, payload=None, operation="request", *, method=None):
     return data
 
 
-def read_files(root, project, files, *, project_scripts=False):
-    if not 1 <= len(files) <= 30:
-        raise PublishError("Select 1 to 30 explicitly named artifacts")
+def read_files(root, project, files, *, merged_archive=False):
+    # A merge reconciles a round that may contain several daily archive batches.
+    limit = 300 if merged_archive else 30
+    if not 1 <= len(files) <= limit:
+        raise PublishError(f"Select 1 to {limit} explicitly named artifacts")
     if not PART.fullmatch(project):
         raise PublishError("Invalid configured project name")
     additions = []
@@ -110,7 +112,7 @@ def read_files(root, project, files, *, project_scripts=False):
             raise PublishError("A .spec artifact must belong to a ticket or project")
         if path.suffix not in {".md", ".py", ".sh", ".js", ".ts", ".sql"} or (
             path.parts[1] != ".scripts" and path.suffix != ".md"
-            and not (project_scripts and path.parts[1] == ".spec")
+            and not (merged_archive and path.parts[1] == ".spec")
         ):
             raise PublishError("Select Markdown or an allowed reusable script")
         cursor = root
@@ -203,7 +205,7 @@ def prepare_publication(checkout, files, result, *, merged_pr=None):
     if root.is_symlink() or config_path.is_symlink():
         raise PublishError("Unsafe Vibe knowledge config path")
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    additions = read_files(root, config["project"], files, project_scripts=merged_pr is not None)
+    additions = read_files(root, config["project"], files, merged_archive=merged_pr is not None)
     result["local_files"] = [str(root / path) for path in sorted(set(files))]
     knowledge = config.get("knowledge") or {}
     repo = knowledge.get("repository", "")
