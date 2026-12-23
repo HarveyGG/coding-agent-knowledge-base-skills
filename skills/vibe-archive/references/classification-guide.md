@@ -9,7 +9,7 @@ Use the [Vibe knowledge layout](../../vibe-module/references/knowledge-layout.md
 | Confirmed architecture, model, constraints and invariants | .docs/ARCHITECTURE.md |
 | Deployed environment topology and safe configuration | infra module .docs/<environment>_deployment.md |
 | PRD, prototype, design drafts, ADRs, evidence, verification/benchmark scripts and outputs | .spec/<project>/ |
-| Project material already incorporated after merge | .spec/<project>/archived/ |
+| Project material already incorporated after merge | .spec/<project>/archived/ (local unless explicitly selected with --include-archived) |
 | Reusable lessons or durable helper scripts | .lessons/ or .scripts/ |
 
 Rewrite affected canonical sections in present-state language. Preserve confirmed unrelated facts. Leave unapproved drafts, unresolved decisions, raw data, large logs and secrets out of shared publication. Local project files may exceed publication eligibility; summarize safely and keep such originals local.

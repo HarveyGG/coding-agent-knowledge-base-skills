@@ -114,12 +114,11 @@ Use one project directory per ticket or short project slug. Keep PRDs, prototype
    python3 -B "$bundle/skills/vibe-publish-main/vibe_publish_main.py" \
      --checkout "$PWD" --merged-pr 42 \
      --file orders/.docs/PRODUCT_CONTRACT.md \
-     --file orders/.spec/ORD-42-partial-cancellation/archived/design.md \
-     --archive-from orders/.spec/ORD-42-partial-cancellation/design.md
+        --archive-from orders/.spec/ORD-42-partial-cancellation/design.md
    ```
 
-   Review the preview and repeat the exact command with `--approve <approval_token>`. Verify the resulting knowledge `main` SHA, the archived file and the Wiki link from the receipt. A whole-file move removes the old path from knowledge `main` if present. A partial move publishes both the remaining active file and the archived excerpt.
+   Review the preview and repeat the exact command with `--approve <approval_token>`. Verify the resulting knowledge `main` SHA, the archived file and the Wiki link from the receipt. Archived spec files stay local by default. A whole-file move removes the old path from knowledge `main` if present. A partial move publishes the active remainder. To publish an archived copy on request, add `--include-archived` and explicitly select it with `--file` in both preview and approval.
 
-Use [vibe-merge-draft](skills/vibe-merge-draft/SKILL.md) to import published pages into local drafts with a reviewed diff. Use [vibe-publish-main](skills/vibe-publish-main/SKILL.md) for an explicitly approved direct publication, or [vibe-update-wiki](skills/vibe-update-wiki/SKILL.md) for an index-only refresh. The [optional Actions example](examples/github-actions/vibe-release.yml) promotes a staged knowledge branch. If it is enabled, wait for it before reconciling the final documents.
+Use [vibe-merge-draft](skills/vibe-merge-draft/SKILL.md) to import published pages into local drafts with a reviewed diff. Use [vibe-publish-main](skills/vibe-publish-main/SKILL.md) for an explicitly approved direct publication, or [vibe-update-wiki](skills/vibe-update-wiki/SKILL.md) for an index-only refresh. The [optional Actions example](examples/github-actions/vibe-release.yml) promotes a staged knowledge branch. If it contains archived spec changes, use `archive-after-merge` to reconcile and publish the allowed paths. If it is enabled, wait for it before reconciling the final documents.
 
 [MIT License](LICENSE)

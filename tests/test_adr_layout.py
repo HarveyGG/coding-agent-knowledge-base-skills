@@ -35,7 +35,7 @@ class AdrLayoutTests(unittest.TestCase):
                     with self.assertRaisesRegex(PublishError, r"ADR files cannot be published under \.docs"):
                         read_files(self.root, "fixture", [name], merged_archive=merged)
 
-    def test_publishes_project_and_archived_adrs_and_normal_architecture(self):
+    def test_project_adrs_publish_and_archived_adrs_require_opt_in(self):
         fixtures = {
             "orders/.spec/E2E-1-outbox/adr/0001-adopt-outbox.md": "# Adopt outbox\n",
             "orders/.spec/E2E-1-outbox/archived/adr/ADR-0002.md": "# ADR 0002: Choose a queue\n",
@@ -49,6 +49,13 @@ class AdrLayoutTests(unittest.TestCase):
         }
         for merged in (False, True):
             with self.subTest(merged=merged):
-                result = read_files(self.root, "fixture", list(fixtures), merged_archive=merged)
+                archived = next(name for name in fixtures if "/archived/" in name)
+                with self.assertRaisesRegex(PublishError, "Archived spec stays local"):
+                    read_files(self.root, "fixture", list(fixtures), merged_archive=merged)
+                normal = read_files(self.root, "fixture", [name for name in fixtures if name != archived],
+                                    merged_archive=merged)
+                self.assertNotIn("/archived/", " ".join(item["path"] for item in normal))
+                result = read_files(self.root, "fixture", list(fixtures), merged_archive=merged,
+                                    include_archived=True)
                 self.assertEqual({item["path"]: base64.b64decode(item["contents"]).decode()
                                   for item in result}, expected)
