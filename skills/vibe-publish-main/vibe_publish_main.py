@@ -13,7 +13,10 @@ from urllib.parse import quote
 from wiki_index import render_wiki_index
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "vibe-archive"))
-from vibe_publish import ApiError, COMMIT, PublishError, SECRET, SHA, api, head, mapped_branch, matches, merged_rounds, prepare_publication
+from vibe_publish import (
+    ApiError, COMMIT, PublishError, SECRET, SHA, api, artifact_path, head, is_archived_spec,
+    local_artifact, mapped_branch, matches, merged_rounds, prepare_publication, remote_path,
+)
 
 
 def checksum(data):
@@ -75,21 +78,18 @@ def absent(client, repo, revision, path):
     return False
 
 
-def archive_deletions(paths, archive_from, additions):
-    targets = dict(zip(sorted(paths), (entry["path"] for entry in additions), strict=True))
+def archive_deletions(context, paths, archive_from):
     deletions = []
     for value in archive_from:
-        path = Path(value)
+        path = artifact_path(value)
         parts = path.parts
-        if (path.as_posix() != value or len(parts) < 4 or parts[1] != ".spec"
-                or "archived" in parts[3:] or value in paths):
+        if (path.as_posix() != value or parts[1] != ".spec"
+                or is_archived_spec(path) or value in paths):
             raise PublishError("Archive source must be an unselected active project artifact")
-        destination = Path(*parts[:3], "archived", *parts[3:]).as_posix()
-        if destination not in targets:
-            raise PublishError("Select the archived destination for each source removed")
-        # The destination already passed path validation, including every source component.
-        deletions.append(targets[destination].removesuffix("/" + "/".join(parts[3:]))
-                         .removesuffix("/archived") + "/" + "/".join(parts[3:]))
+        destination = Path(*parts[:3], "archived", *parts[3:])
+        if local_artifact(context.root, path).exists() or not local_artifact(context.root, destination).is_file():
+            raise PublishError(f"Move {value} to {destination.as_posix()} locally before removing its active remote path")
+        deletions.append(remote_path(context.project, path))
     return sorted(set(deletions))
 
 
@@ -113,19 +113,23 @@ def verify_round(context, baseline, merged_pr, selected, deletions, result):
         raise PublishError("Knowledge delta may be truncated")
     covered = set(selected) | set(deletions)
     pending = {path for row in changes for path in
-               (row["filename"], row.get("previous_filename")) if path and path not in covered}
+               (row["filename"], row.get("previous_filename")) if path and path not in covered
+               and not is_archived_spec(path, remote=True)}
     if pending:
         result["unreconciled_knowledge_paths"] = sorted(pending)
         raise PublishError("Reconcile all mapped development files before publishing")
 
 
-def publish_main(checkout, paths, approval, result, *, merged_pr=None, archive_from=()):
+def publish_main(checkout, paths, approval, result, *, merged_pr=None, archive_from=(), include_archived=False):
     if merged_pr is None and any(Path(path).as_posix() != path or Path(path).suffix != ".md"
            or Path(path).parts[1:2] == (".scripts",) for path in paths):
         raise PublishError("Direct publication accepts knowledge Markdown documents")
+    if not paths and not (merged_pr is not None and archive_from):
+        raise PublishError("Select a file or a merged project archive move")
     if len(paths) != len(set(paths)):
         raise PublishError("Select each document once")
-    context = prepare_publication(checkout, paths, result, merged_pr=merged_pr) if merged_pr else prepare_publication(checkout, paths, result)
+    context = prepare_publication(checkout, paths, result, merged_pr=merged_pr,
+                                  include_archived=include_archived)
     client, repo = context.client, context.repo
     repo_info = context.repository_info
     if (context.knowledge.get("publish_branch", "main") != "main" or repo_info.get("default_branch") != "main"):
@@ -138,7 +142,7 @@ def publish_main(checkout, paths, approval, result, *, merged_pr=None, archive_f
     baseline = head(client, repo, "main")
     if not baseline:
         raise PublishError("Initialize knowledge main before requesting direct publication")
-    deletions = archive_deletions(paths, archive_from, context.additions)
+    deletions = archive_deletions(context, paths, archive_from)
     if merged_pr is not None:
         verify_round(context, baseline, merged_pr, [entry["path"] for entry in context.additions], deletions, result)
     changes = []
@@ -161,6 +165,8 @@ def publish_main(checkout, paths, approval, result, *, merged_pr=None, archive_f
                "source_repository_id": context.source_info["id"], "source_branch": context.branch,
                "source_sha": context.source_sha, "actor": actor["login"], "actor_id": actor["id"],
                "changes": changes}
+    if include_archived:
+        preview["include_archived"] = True
     if merged_pr is not None:
         preview.update(merged_pr=merged_pr, knowledge_development_sha=result["knowledge_development_sha"])
     token = checksum(json.dumps(preview, sort_keys=True, ensure_ascii=False).encode())
@@ -215,17 +221,19 @@ def publish_main(checkout, paths, approval, result, *, merged_pr=None, archive_f
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkout", type=Path, default=Path.cwd())
-    parser.add_argument("--file", action="append", required=True, help="Path relative to .vibe-kb")
+    parser.add_argument("--file", action="append", default=[], help="Path relative to .vibe-kb")
     parser.add_argument("--approve", metavar="TOKEN", help="Use only after the user approves exactly this preview")
     parser.add_argument("--merged-pr", type=int)
     parser.add_argument("--archive-from", action="append", default=[])
+    parser.add_argument("--include-archived", action="store_true")
     args = parser.parse_args()
     if (args.archive_from and not args.merged_pr) or (args.merged_pr is not None and args.merged_pr <= 0):
         parser.error("Use a valid --merged-pr and only one publication approval mode")
     result = {"status": "failed"}
     try:
         publish_main(args.checkout.resolve(), args.file, args.approve, result,
-                     merged_pr=args.merged_pr, archive_from=args.archive_from)
+                     merged_pr=args.merged_pr, archive_from=args.archive_from,
+                     include_archived=args.include_archived)
     except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as error:
         result["error"] = str(error) if isinstance(error, PublishError) else "Publication inputs or response could not be validated"
     print(json.dumps(result, ensure_ascii=False, indent=2))

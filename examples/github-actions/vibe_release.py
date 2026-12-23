@@ -158,6 +158,14 @@ class KnowledgeGit:
                     if error.returncode == 1:
                         raise ReleaseError(f"Knowledge merge conflict. Sealed revision: {sealed}") from error
                     raise
+            changed = self.git("diff", "--name-only", "--no-renames", "--diff-filter=AMT", "-z",
+                               current_tree, merged_tree).split("\0")
+            for path in changed:
+                parts = path.split("/")
+                if (len(parts) >= 8 and parts[0] == "projects" and parts[2] == "modules"
+                        and parts[4] == "spec" and parts[6].lower() == "archived"):
+                    raise ReleaseError("Staged archive contains an archived spec. "
+                                       "Reconcile with archive-after-merge using explicit archive selection.")
             tree = self.with_wiki_index(merged_tree)
             if tree == current_tree:
                 print("Knowledge documents and Wiki index are unchanged; no commit needed.", flush=True)

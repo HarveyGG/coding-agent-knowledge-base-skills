@@ -40,6 +40,12 @@ class MergeArchiveTests(unittest.TestCase):
         daily_files = (archive.read_files(self.knowledge, self.project, self.paths[:30])
                        + archive.read_files(self.knowledge, self.project, self.paths[30:]))
         remote_paths = [item["path"] for item in daily_files]
+        active = "orders/.spec/E2E-1/adr/0001-outbox.md"
+        archived = self.knowledge / "orders/.spec/E2E-1/archived/adr/0001-outbox.md"
+        archived.parent.mkdir(parents=True)
+        archived.write_text("# Outbox\n", encoding="utf-8")
+        active_remote = "projects/fixture/modules/orders/spec/E2E-1/adr/0001-outbox.md"
+        archived_remote = active_remote.replace("/adr/", "/archived/adr/")
         branch = archive.mapped_branch(42, self.branch, 0)
         pr = {
             "number": 1, "merged": True, "merged_at": "2026-01-01T00:00:00Z",
@@ -75,15 +81,17 @@ class MergeArchiveTests(unittest.TestCase):
             if route.startswith(f"repos/{self.source}/pulls?"):
                 return [pr]
             if route == f"repos/{self.repo}/compare/{self.baseline}...{self.development}":
-                return {"files": [{"filename": path} for path in remote_paths]}
+                return {"files": [{"filename": path} for path in (*remote_paths, active_remote, archived_remote)]}
             if route == "user":
                 return {"id": 1, "login": "fixture"}
             if route == f"repos/{self.repo}/git/commits/{self.baseline}":
                 return {"tree": {"sha": "empty"}}
             if route == f"repos/{self.repo}/git/trees/empty?recursive=1":
-                return {"truncated": False, "tree": []}
+                return {"truncated": False, "tree": [{"path": active_remote, "mode": "100644"}]}
             if route.startswith(f"repos/{self.repo}/contents/"):
                 path, revision = route.split("/contents/")[1].split("?ref=")
+                if revision == self.baseline and path == active_remote:
+                    return {"type": "file", "encoding": "base64", "content": "IyBPdXRib3gK"}
                 if revision == self.published and path in committed:
                     return {"type": "file", "encoding": "base64", "content": committed[path]}
                 raise archive.ApiError("fixture file lookup", 404)
@@ -92,6 +100,7 @@ class MergeArchiveTests(unittest.TestCase):
                 data = payload["variables"]["input"]
                 self.assertEqual(data["branch"]["branchName"], "main")
                 self.assertEqual(data["expectedHeadOid"], self.baseline)
+                self.assertEqual(data["fileChanges"]["deletions"], [{"path": active_remote}])
                 committed.update((row["path"], row["contents"])
                                  for row in data["fileChanges"]["additions"])
                 main_head = self.published
@@ -100,21 +109,30 @@ class MergeArchiveTests(unittest.TestCase):
 
         with (patch.object(archive, "git", git), patch.object(archive, "api", api),
               patch.object(publication, "api", api), patch.object(publication, "head", head)):
+            with self.assertRaisesRegex(archive.PublishError, "Archived spec stays local"):
+                publication.publish_main(self.checkout, [archived.relative_to(self.knowledge).as_posix()],
+                                         None, {}, merged_pr=1)
+            with self.assertRaisesRegex(archive.PublishError, "Move .* locally"):
+                publication.publish_main(self.checkout, [], None, {}, merged_pr=1,
+                                         archive_from=["orders/.spec/E2E-1/missing.md"])
             incomplete = {}
             with self.assertRaisesRegex(archive.PublishError, "Reconcile all"):
-                publication.publish_main(self.checkout, self.paths[:30], None, incomplete, merged_pr=1)
+                publication.publish_main(self.checkout, self.paths[:30], None, incomplete, merged_pr=1, archive_from=[active])
             self.assertEqual(incomplete["unreconciled_knowledge_paths"], remote_paths[30:])
             preview = {}
-            publication.publish_main(self.checkout, self.paths, None, preview, merged_pr=1)
+            publication.publish_main(self.checkout, self.paths, None, preview, merged_pr=1, archive_from=[active])
             self.assertEqual(preview["status"], "preview")
             self.assertFalse(committed)
             result = {}
-            publication.publish_main(self.checkout, self.paths, preview["approval_token"], result, merged_pr=1)
+            publication.publish_main(self.checkout, self.paths, preview["approval_token"], result, merged_pr=1, archive_from=[active])
 
         self.assertEqual(result["status"], "published")
         self.assertEqual(result["sha"], self.published)
         self.assertEqual(set(committed), {*remote_paths, "README.md"})
         wiki = base64.b64decode(committed["README.md"]).decode()
+        self.assertNotIn(active_remote, wiki)
+        self.assertNotIn(archived_remote, wiki)
+        self.assertEqual(archived.read_text(), "# Outbox\n")
         for artifact in daily_files:
             self.assertEqual(committed[artifact["path"]], artifact["contents"])
             self.assertIn(f"](./{artifact['path']})", wiki)

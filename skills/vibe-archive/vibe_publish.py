@@ -54,6 +54,8 @@ class Publication:
     branch: str
     source_sha: str
     additions: list
+    root: Path
+    project: str
 
 
 def git(cwd, *args):
@@ -111,34 +113,60 @@ def is_adr(path, text):
     )
 
 
-def read_files(root, project, files, *, merged_archive=False):
+def is_archived_spec(path, *, remote=False):
+    parts = Path(path).parts
+    if remote:
+        return (len(parts) >= 8 and parts[0] == "projects" and parts[2] == "modules"
+                and parts[4] == "spec" and parts[6].lower() == "archived")
+    return len(parts) >= 5 and parts[1] == ".spec" and parts[3].lower() == "archived"
+
+
+def artifact_path(name):
+    path = Path(name)
+    if path.is_absolute() or any(not PART.fullmatch(part.lstrip(".")) or part in (".", "..") for part in path.parts):
+        raise PublishError("Use safe paths relative to .vibe-kb")
+    if len(path.parts) < 3 or path.parts[1] not in TYPES:
+        raise PublishError("Expected module/.docs, .lessons, .spec or .scripts")
+    if path.parts[1] == ".spec" and len(path.parts) < 4:
+        raise PublishError("A .spec artifact must belong to a ticket or project")
+    return path
+
+
+def remote_path(project, path):
+    module, category, *remaining = path.parts
+    return "/".join(("projects", project, "modules", module, TYPES[category], *remaining))
+
+
+def local_artifact(root, path):
+    cursor = root
+    if cursor.is_symlink():
+        raise PublishError("Unsafe knowledge directory")
+    for part in path.parts:
+        cursor /= part
+        if cursor.is_symlink():
+            raise PublishError("Symlink artifacts and directories cannot be uploaded")
+    return cursor
+
+
+def read_files(root, project, files, *, merged_archive=False, include_archived=False):
     # A merge reconciles a round that may contain several daily archive batches.
     limit = 300 if merged_archive else 30
-    if not 1 <= len(files) <= limit:
-        raise PublishError(f"Select 1 to {limit} explicitly named artifacts")
+    minimum = 0 if merged_archive else 1
+    if not minimum <= len(files) <= limit:
+        raise PublishError(f"Select {minimum} to {limit} explicitly named artifacts")
     if not PART.fullmatch(project):
         raise PublishError("Invalid configured project name")
     additions = []
     for name in sorted(set(files)):
-        path = Path(name)
-        if path.is_absolute() or any(not PART.fullmatch(part.lstrip(".")) or part in (".", "..") for part in path.parts):
-            raise PublishError("Use safe paths relative to .vibe-kb")
-        if len(path.parts) < 3 or path.parts[1] not in TYPES:
-            raise PublishError("Expected module/.docs, .lessons, .spec or .scripts")
-        if path.parts[1] == ".spec" and len(path.parts) < 4:
-            raise PublishError("A .spec artifact must belong to a ticket or project")
+        path = artifact_path(name)
+        if is_archived_spec(path) and not include_archived:
+            raise PublishError(f"Archived spec stays local: {name}. Use --include-archived only when explicitly requested.")
         if path.suffix not in {".md", ".py", ".sh", ".js", ".ts", ".sql"} or (
             path.parts[1] != ".scripts" and path.suffix != ".md"
             and not (merged_archive and path.parts[1] == ".spec")
         ):
             raise PublishError("Select Markdown or an allowed reusable script")
-        cursor = root
-        if cursor.is_symlink():
-            raise PublishError("Unsafe knowledge directory")
-        for part in path.parts:
-            cursor /= part
-            if cursor.is_symlink():
-                raise PublishError("Symlink artifacts and directories cannot be uploaded")
+        cursor = local_artifact(root, path)
         if not cursor.is_file():
             raise PublishError("Selected artifact is not a regular file")
         with cursor.open("rb") as stream:
@@ -151,9 +179,7 @@ def read_files(root, project, files, *, merged_archive=False):
                 f"ADR files cannot be published under .docs: {name}. "
                 "Use .spec/<project>/adr/ or .spec/<project>/archived/adr/."
             )
-        remote = "/".join(("projects", project, "modules", path.parts[0],
-                           TYPES[path.parts[1]], *path.parts[2:]))
-        additions.append({"path": remote, "contents": base64.b64encode(content).decode()})
+        additions.append({"path": remote_path(project, path), "contents": base64.b64encode(content).decode()})
     if sum(len(row["contents"]) for row in additions) > 1024 * 1024:
         raise PublishError("Archive exceeds the batch size limit")
     return additions
@@ -219,7 +245,7 @@ def matches(client, repo, revision, additions):
     return True
 
 
-def prepare_publication(checkout, files, result, *, merged_pr=None):
+def prepare_publication(checkout, files, result, *, merged_pr=None, include_archived=False):
     primary = Path(git(checkout, "worktree", "list", "--porcelain", "-z")
                    .split("\0", 1)[0].removeprefix("worktree "))
     root = primary / ".vibe-kb"
@@ -227,7 +253,9 @@ def prepare_publication(checkout, files, result, *, merged_pr=None):
     if root.is_symlink() or config_path.is_symlink():
         raise PublishError("Unsafe Vibe knowledge config path")
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    additions = read_files(root, config["project"], files, merged_archive=merged_pr is not None)
+    project = config["project"]
+    additions = read_files(root, project, files, merged_archive=merged_pr is not None,
+                           include_archived=include_archived)
     result["local_files"] = [str(root / path) for path in sorted(set(files))]
     knowledge = config.get("knowledge") or {}
     repo = knowledge.get("repository", "")
@@ -269,7 +297,7 @@ def prepare_publication(checkout, files, result, *, merged_pr=None):
             raise PublishError("Merged knowledge archive requires a same-repository PR")
         result["merged_pr"] = merged_pr
         result["business_head_sha"] = pr["head"]["sha"]
-    return Publication(client, repo, knowledge, kb_info, source, source_info, branch, source_sha, additions)
+    return Publication(client, repo, knowledge, kb_info, source, source_info, branch, source_sha, additions, root, project)
 
 
 def merged_rounds(client, source, branch, source_info):
@@ -298,8 +326,8 @@ def mapped_branch(source_id, branch, previous_pr):
     return f"vibe/{source_id}/{slug}-{digest}/{previous_pr}"
 
 
-def publish(checkout, files, result):
-    context = prepare_publication(checkout, files, result)
+def publish(checkout, files, result, *, include_archived=False):
+    context = prepare_publication(checkout, files, result, include_archived=include_archived)
     client, repo, source = context.client, context.repo, context.source
     branch, source_sha, additions = context.branch, context.source_sha, context.additions
     source_info = context.source_info
@@ -358,10 +386,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkout", type=Path, default=Path.cwd())
     parser.add_argument("--file", action="append", required=True)
+    parser.add_argument("--include-archived", action="store_true")
     args = parser.parse_args()
     result = {"status": "failed", "local_files": args.file}
     try:
-        oid, additions = publish(args.checkout.resolve(), args.file, result)
+        oid, additions = publish(args.checkout.resolve(), args.file, result, include_archived=args.include_archived)
         result.update(status="published", sha=oid, files=[
             f"https://github.com/{result['repository']}/blob/{oid}/{quote(row['path'], safe='/')}"
             for row in additions

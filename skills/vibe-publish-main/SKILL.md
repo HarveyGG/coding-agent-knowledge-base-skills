@@ -6,7 +6,7 @@ description: Preview and directly publish selected Vibe Markdown documents and t
 # Vibe Publish Main
 
 1. Announce that you are using `vibe-publish-main`. Identify the intended business checkout and explicit Markdown files under the primary clone's `.vibe-kb`. Check that the drafts belong to the current development branch and are approved for sharing. Stop if their provenance is unclear.
-2. Preview without writing. Pass one `--file` per selected path relative to `.vibe-kb`.
+2. Preview without writing. Keep .spec/<project>/archived/ local by default. Only when explicitly requested, use --include-archived with the exact archived files in both preview and approval. Pass one `--file` per selected path relative to `.vibe-kb`.
 
 ```sh
 python3 -B <this-skill-directory>/vibe_publish_main.py --checkout <business-checkout> \
